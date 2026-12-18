@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suivi des Vaccinations Félines — Espace Association</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS pour l'import/export Excel (.xlsx, .xls, .csv) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Styles personnalisés pour les transitions fluides et barres de défilement */
+        .toast-enter {
+            animation: slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .pulse-ring {
+            animation: pulseRing 2s infinite;
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        /* Scrollbar douce */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
+
+    <!-- Conteneur de Notifications Toast (en bas à droite) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Barre de Navigation Principale -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap items-center justify-between py-3.5 gap-3">
+                <!-- Logo & Titre Association -->
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-500 to-teal-700 text-white flex items-center justify-center shadow-md shadow-brand-500/20 shrink-0">
+                        <i data-lucide="cat" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-display font-bold text-lg sm:text-xl text-slate-900 leading-tight">
+                            VacciChats <span class="text-brand-600">Asso</span>
+                        </h1>
+                        <p class="text-xs text-slate-500 font-medium">Suivi des rappels & planning vétérinaire</p>
+                    </div>
+                </div>
+
+                <!-- Sélecteur de Date de Référence (pour tester les alertes ou utiliser aujourd'hui) -->
+                <div class="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/80 text-xs">
+                    <i data-lucide="calendar-clock" class="w-4 h-4 text-brand-600 shrink-0"></i>
+                    <label for="reference-date" class="font-medium text-slate-600 hidden sm:inline">Date de référence :</label>
+                    <input type="date" id="reference-date" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer">
+                    <button onclick="resetToToday()" title="Revenir à la date réelle du jour" class="text-brand-700 hover:bg-brand-100 px-2 py-1 rounded-lg font-medium transition">
+                        Aujourd'hui
+                    </button>
+                </div>
+
+                <!-- Actions & Cloche de Notification -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Bouton Import Excel -->
+                    <button onclick="openImportModal()" class="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-semibold text-sm px-3.5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>Importer Excel</span>
+                    </button>
+
+                    <!-- Bouton Ajouter un chat -->
+                    <button onclick="openCatModal()" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold text-sm px-3 py-2.5 rounded-xl transition cursor-pointer" title="Ajouter un chat manuellement">
+                        <i data-lucide="plus" class="w-4 h-4 text-brand-600"></i>
+                        <span class="hidden md:inline">Ajouter</span>
+                    </button>
+
+                    <!-- Cloche de Notifications -->
+                    <div class="relative">
+                        <button id="notif-bell-btn" onclick="toggleNotifDrawer()" class="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 transition cursor-pointer" aria-label="Notifications d'actions">
+                            <i data-lucide="bell" class="w-5 h-5"></i>
+                            <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center shadow-sm pulse-ring">
+                                0
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Bandeau d'Alerte Action Requise (Dynamique) -->
+    <div id="urgent-banner" class="hidden bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="p-2 bg-white/20 rounded-xl backdrop-blur-sm shrink-0">
+                    <i data-lucide="bell-ring" class="w-5 h-5 text-white animate-bounce"></i>
+                </div>
+                <div>
+                    <p id="urgent-banner-title" class="font-bold text-sm sm:text-base">Action requise : Rappels de vaccination à planifier !</p>
+                    <p id="urgent-banner-desc" class="text-xs sm:text-sm text-white/90">Certains chats ont atteint leur date « Prévu entre le » et nécessitent une prise de rendez-vous.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+                <button onclick="toggleNotifDrawer()" class="bg-white text-rose-700 hover:bg-rose-50 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+                    Voir les actions (<span id="banner-count">0</span>)
+                </button>
+                <button onclick="triggerBrowserNotification(true)" class="bg-white/15 hover:bg-white/25 text-white border border-white/30 font-medium text-xs px-3 py-2 rounded-xl transition cursor-pointer flex items-center gap-1.5" title="Envoyer une notification sur votre appareil">
+                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                    <span class="hidden md:inline">Alerte bureau</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenu Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Cartes de Statistiques (KPI) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <!-- Total Chats -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Chats suivis</p>
+                    <p id="stat-total" class="text-2xl sm:text-3xl font-display font-extrabold text-slate-800 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                    <i data-lucide="paw-print" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- Urgents / Date début dépassée ou atteinte -->
+            <div onclick="setFilterStatus('urgent')" class="bg-white p-4 rounded-2xl border-l-4 border-l-red-500 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:bg-red-50/30 transition">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-red-600">Action urgente</p>
+                    <p id="stat-urgent" class="text-2xl sm:text-3xl font-display font-extrabold text-red-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Date atteinte / dépassée</p>
+                </div>
+                <div class="w-11 h-11 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- Imminent / Cette semaine -->
+            <div onclick="setFilterStatus('soon')" class="bg-white p-4 rounded-2xl border-l-4 border-l-amber-400 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:bg-amber-50/30 transition">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">Cette semaine / Proche</p>
+                    <p id="stat-soon" class="text-2xl sm:text-3xl font-display font-extrabold text-amber-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">À planifier rapidement</p>
+                </div>
+                <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center">
+                    <i data-lucide="clock" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- À venir / Traités -->
+            <div onclick="setFilterStatus('done')" class="bg-white p-4 rounded-2xl border-l-4 border-l-emerald-500 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:bg-emerald-50/30 transition">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-emerald-600">RDV pris / À venir</p>
+                    <p id="stat-ok" class="text-2xl sm:text-3xl font-display font-extrabold text-emerald-600 mt-1">0</p>
+                    <p id="stat-done-sub" class="text-[11px] text-slate-500 mt-0.5">0 RDV déjà validés</p>
+                </div>
+                <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Barre d'Outils : Changement de Vue, Recherche et Filtres -->
+        <section class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+            <!-- Onglets de Vue -->
+            <div class="inline-flex p-1 bg-slate-100 rounded-xl self-start">
+                <button id="tab-calendar" onclick="switchView('calendar')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition bg-white text-brand-700 shadow-sm cursor-pointer">
+                    <i data-lucide="calendar-days" class="w-4 h-4"></i>
+                    <span>Planning par Semaines</span>
+                </button>
+                <button id="tab-table" onclick="switchView('table')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                    <i data-lucide="table-2" class="w-4 h-4"></i>
+                    <span>Tableau Complet</span>
+                </button>
+            </div>
+
+            <!-- Recherche & Filtres -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 lg:max-w-2xl justify-end">
+                <!-- Champ Recherche -->
+                <div class="relative flex-1">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="search-input" oninput="renderApp()" placeholder="Rechercher un chat (ex: OLYRA) ou un vétérinaire..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 transition">
+                </div>
+
+                <!-- Filtre Statut -->
+                <select id="status-filter" onchange="renderApp()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer">
+                    <option value="all">Tous les statuts</option>
+                    <option value="todo">À traiter (Non planifiés)</option>
+                    <option value="urgent">Urgents (Rouge)</option>
+                    <option value="soon">Cette semaine / Proche (Jaune)</option>
+                    <option value="upcoming">À venir (Vert)</option>
+                    <option value="done">RDV pris / Fait</option>
+                </select>
+
+                <!-- Bouton Export Excel -->
+                <button onclick="exportToExcel()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 text-slate-700 rounded-xl text-sm font-semibold transition cursor-pointer" title="Exporter la liste mise à jour en Excel">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Exporter</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- VUE 1 : PLANNING CALENDAIRE PAR SEMAINES -->
+        <section id="view-calendar" class="space-y-5">
+            <!-- Barre de navigation des semaines / mois -->
+            <div class="bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button onclick="shiftWeekWindow(-1)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Semaine précédente">
+                        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                    </button>
+                    <button onclick="jumpToDataWeeks()" class="px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 font-semibold text-xs sm:text-sm transition cursor-pointer">
+                        Centrer sur les rappels
+                    </button>
+                    <button onclick="shiftWeekWindow(1)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Semaine suivante">
+                        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="text-center">
+                    <h2 id="calendar-range-title" class="font-display font-bold text-base sm:text-lg text-slate-800">
+                        Décembre 2026 — Semaines 49 à 52
+                    </h2>
+                    <p class="text-xs text-slate-500">Classement automatique selon la 1ère date après « Entre le »</p>
+                </div>
+
+                <!-- Sélecteur de nombre de semaines affichées -->
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="text-slate-500 font-medium hidden sm:inline">Affichage :</span>
+                    <select id="weeks-count-select" onchange="renderCalendar()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer">
+                        <option value="4" selected>4 semaines</option>
+                        <option value="6">6 semaines</option>
+                        <option value="8">8 semaines</option>
+                        <option value="all">Toutes les semaines actives</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Grille des Semaines ISO -->
+            <div id="weeks-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <!-- Généré dynamiquement par JS -->
+            </div>
+
+            <!-- Section pour les dates hors fenêtre affichée ou non reconnues -->
+            <div id="out-of-range-notice" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="info" class="w-5 h-5 text-amber-600 shrink-0"></i>
+                    <p id="out-of-range-text" class="text-sm text-amber-900 font-medium"></p>
+                </div>
+                <button onclick="document.getElementById('weeks-count-select').value='all'; renderCalendar();" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shrink-0">
+                    Afficher toutes les semaines
+                </button>
+            </div>
+        </section>
+
+        <!-- VUE 2 : TABLEAU COMPLET (Style fidèle au fichier Excel) -->
+        <section id="view-table" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-sky-500 text-slate-950 font-display text-xs sm:text-sm uppercase tracking-wider border-b-2 border-slate-300">
+                            <th class="py-3.5 px-4 font-extrabold">Action</th>
+                            <th class="py-3.5 px-4 font-extrabold">Nom</th>
+                            <th class="py-3.5 px-4 font-extrabold">Dernière vaccination</th>
+                            <th class="py-3.5 px-4 font-extrabold">Vétérinaire</th>
+                            <th class="py-3.5 px-4 font-extrabold">Rappel à prévoir</th>
+                            <th class="py-3.5 px-4 font-extrabold">1ère Date & Semaine</th>
+                            <th class="py-3.5 px-4 font-extrabold text-right">Options</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cats-table-body" class="divide-y divide-slate-200 text-sm">
+                        <!-- Généré dynamiquement -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="empty-table-state" class="hidden py-12 text-center">
+                <i data-lucide="search-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+                <p class="text-slate-500 font-medium">Aucun chat ne correspond à votre recherche ou filtre.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Pied de page discret avec gestion des données -->
+    <footer class="bg-white border-t border-slate-200 mt-10 py-5">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+                <i data-lucide="heart-handshake" class="w-4 h-4 text-brand-600"></i>
+                <span>Outil de gestion sanitaire pour association de protection féline • Sauvegarde locale automatique</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="downloadTemplateExcel()" class="text-brand-700 hover:underline font-medium cursor-pointer">
+                    Télécharger modèle Excel (.xlsx)
+                </button>
+                <span>•</span>
+                <button onclick="resetDemoData()" class="text-slate-500 hover:text-red-600 hover:underline cursor-pointer">
+                    Réinitialiser les données de démo
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- PANNEAU LATÉRAL : CENTRE DE NOTIFICATIONS & ACTIONS À FAIRE -->
+    <div id="notif-drawer-backdrop" onclick="toggleNotifDrawer()" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 transition-opacity"></div>
+    <aside id="notif-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div class="flex items-center gap-2.5">
+                <div class="p-2 bg-rose-100 text-rose-600 rounded-xl">
+                    <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="font-display font-bold text-slate-900 text-base">Notifications & Actions</h3>
+                    <p class="text-xs text-slate-500">Rappels arrivés à échéance ou cette semaine</p>
+                </div>
+            </div>
+            <button onclick="toggleNotifDrawer()" class="p-2 rounded-xl hover:bg-slate-200 text-slate-500 transition cursor-pointer">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <!-- Paramètres Notifications Navigateur -->
+        <div class="p-4 bg-brand-50/70 border-b border-brand-100 flex items-center justify-between gap-2">
+            <div class="text-xs text-brand-900">
+                <p class="font-bold">Alertes système (Navigateur)</p>
+                <p id="notif-perm-status" class="text-brand-700">Recevez une alerte même si l'onglet est réduit.</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="requestNotificationPermission()" id="btn-enable-notif" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition cursor-pointer">
+                    Activer
+                </button>
+                <button onclick="triggerBrowserNotification(true)" class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl transition cursor-pointer" title="Tester une notification">
+                    Tester
+                </button>
+            </div>
+        </div>
+
+        <!-- Liste des actions à effectuer -->
+        <div id="notif-list" class="flex-1 overflow-y-auto p-4 space-y-3">
+            <!-- Rempli dynamiquement -->
+        </div>
+    </aside>
+
+    <!-- MODALE : IMPORT DE FICHIER EXCEL OU COLLAGE -->
+    <div id="import-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-brand-100 text-brand-700 rounded-xl">
+                        <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Importer un tableau Excel</h3>
+                </div>
+                <button onclick="closeImportModal()" class="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5">
+                <!-- Zone Drag & Drop Fichier Excel -->
+                <div id="drop-zone" onclick="document.getElementById('excel-file-input').click()" class="border-2 border-dashed border-brand-300 hover:border-brand-500 bg-brand-50/40 hover:bg-brand-50 rounded-2xl p-6 text-center cursor-pointer transition group">
+                    <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv,.ods" class="hidden" onchange="handleExcelFile(event)">
+                    <div class="w-12 h-12 rounded-2xl bg-white text-brand-600 shadow-sm mx-auto flex items-center justify-center mb-3 group-hover:scale-105 transition">
+                        <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                    </div>
+                    <p class="font-bold text-slate-800 text-sm">Cliquez pour choisir un fichier Excel (.xlsx, .xls, .csv)</p>
+                    <p class="text-xs text-slate-500 mt-1">ou glissez-déposez votre fichier ici</p>
+                    <p class="text-[11px] text-brand-700 font-medium mt-3 bg-white/80 inline-block px-3 py-1 rounded-full border border-brand-200">
+                        Colonnes attendues : Nom | Dernière vaccination | Vétérinaire | Rappel à prévoir
+                    </p>
+                </div>
+
+                <!-- Séparateur -->
+                <div class="relative flex items-center justify-center">
+                    <div class="border-t border-slate-200 w-full"></div>
+                    <span class="bg-white px-3 text-xs font-semibold text-slate-400 uppercase">Ou copier-coller depuis Excel</span>
+                    <div class="border-t border-slate-200 w-full"></div>
+                </div>
+
+                <!-- Zone Copier-Coller -->
+                <div>
+                    <textarea id="paste-excel-area" rows="4" placeholder="Collez ici les lignes copiées directement depuis Excel ou LibreOffice Calc..." class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                    <div class="flex items-center justify-between mt-3">
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                            <input type="checkbox" id="replace-existing-check" checked class="rounded text-brand-600 focus:ring-brand-500">
+                            <span>Remplacer la liste actuelle (sinon fusionner)</span>
+                        </label>
+                        <button onclick="handlePastedText()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
+                            Importer le texte collé
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE : AJOUTER / MODIFIER UN CHAT -->
+    <div id="cat-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="cat-modal-title" class="font-display font-bold text-lg text-slate-900">Ajouter un chat</h3>
+                <button onclick="closeCatModal()" class="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="cat-form" onsubmit="saveCatForm(event)" class="p-6 space-y-4">
+                <input type="hidden" id="cat-id">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nom du chat *</label>
+                    <input type="text" id="cat-name" required placeholder="Ex: OLYRA" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Dernière vaccination *</label>
+                    <input type="text" id="cat-last-vax" required placeholder="Ex: Primo le 19/11/2026" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Cabinet Vétérinaire *</label>
+                    <input type="text" id="cat-vet" required placeholder="Ex: DESCHAMPS - MAILLAND CAPPELIER" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Rappel à prévoir *</label>
+                    <input type="text" id="cat-recall-text" required placeholder="Entre le 10/12/2026 et le 17/12/2026" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    <p class="text-[11px] text-slate-500 mt-1">Format recommandé : « Entre le JJ/MM/AAAA et le JJ/MM/AAAA »</p>
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeCatModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-50 cursor-pointer">
+                        Annuler
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm cursor-pointer">
+                        Enregistrer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // 1. DONNÉES INITIALES (Issues exactement du tableau Excel de l'association)
+        // ============================================================================
+        const DEFAULT_CATS = [
+            { id: 'cat-1', name: 'OLYRA', lastVax: 'Rappel Annuel le 11/12/2025', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 01/12/2026 et le 31/12/2026', done: false },
+            { id: 'cat-2', name: 'YALE', lastVax: 'Rappel Annuel le 11/12/2025', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 01/12/2026 et le 31/12/2026', done: false },
+            { id: 'cat-3', name: 'BASMATI', lastVax: 'Primo le 19/11/2026', vet: 'FALGON - GIBSON - SORIANO', recallText: 'Entre le 10/12/2026 et le 17/12/2026', done: false },
+            { id: 'cat-4', name: 'BRUNELLE', lastVax: 'Primo le 19/11/2026', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 10/12/2026 et le 17/12/2026', done: false },
+            { id: 'cat-5', name: 'BLUMCHEN', lastVax: 'Primo le 20/11/2026', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 11/12/2026 et le 18/12/2026', done: false },
+            { id: 'cat-6', name: 'BAHO', lastVax: 'Primo le 23/11/2026', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 14/12/2026 et le 21/12/2026', done: false },
+            { id: 'cat-7', name: 'BACCARA', lastVax: 'Primo le 24/11/2026', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 15/12/2026 et le 22/12/2026', done: false },
+            { id: 'cat-8', name: 'BATAILLE', lastVax: 'Primo le 24/11/2026', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 15/12/2026 et le 22/12/2026', done: false },
+            { id: 'cat-9', name: 'BELOTE', lastVax: 'Primo le 24/11/2026', vet: 'DESCHAMPS - MAILLAND CAPPELIER', recallText: 'Entre le 15/12/2026 et le 22/12/2026', done: false }
+        ];
+
+        const STORAGE_KEY = 'vaccichats_asso_data_v1';
+        let catsData = [];
+        let currentView = 'calendar'; // 'calendar' | 'table'
+        let calendarStartMonday = null; // Date (Lundi) de la première semaine affichée
+
+        // ============================================================================
+        // 2. UTILITAIRES DE DATES, EXTRACTION REGEX & SEMAINES ISO
+        // ============================================================================
+
+        /**
+         * Extrait la première date après "Entre le" ou "Prévu entre le" et la date de fin éventuelle.
+         * Ex: "Entre le 10/12/2026 et le 17/12/2026" -> startDate: 2026-12-10, endDate: 2026-12-17
+         */
+        function parseRecallDates(text) {
+            if (!text) return { startDate: null, endDate: null, startStr: '' };
+            const str = String(text).trim();
+
+            // Recherche spécifique après "entre le" (insensible à la casse)
+            const betweenMatch = str.match(/(?:pr[ée]vu\s+)?entre\s+le\s+(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})(?:\s+et\s+le\s+(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4}))?/i);
+            
+            if (betweenMatch) {
+                const startDate = buildDate(betweenMatch[1], betweenMatch[2], betweenMatch[3]);
+                const endDate = betweenMatch[4] ? buildDate(betweenMatch[4], betweenMatch[5], betweenMatch[6]) : null;
+                return {
+                    startDate,
+                    endDate,
+                    startStr: startDate ? formatDateFR(startDate) : ''
+                };
+            }
+
+            // Repli : attraper toutes les dates JJ/MM/AAAA présentes dans le texte
+            const allDates = [...str.matchAll(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/g)];
+            if (allDates.length > 0) {
+                const startDate = buildDate(allDates[0][1], allDates[0][2], allDates[0][3]);
+                const endDate = allDates.length > 1 ? buildDate(allDates[1][1], allDates[1][2], allDates[1][3]) : null;
+                return {
+                    startDate,
+                    endDate,
+                    startStr: startDate ? formatDateFR(startDate) : ''
+                };
+            }
+
+            return { startDate: null, endDate: null, startStr: '' };
+        }
+
+        function buildDate(day, month, year) {
+            let y = parseInt(year, 10);
+            if (y < 100) y += 2000;
+            const m = parseInt(month, 10) - 1;
+            const d = parseInt(day, 10);
+            const date = new Date(y, m, d, 0, 0, 0, 0);
+            return isNaN(date.getTime()) ? null : date;
+        }
+
+        function formatDateFR(date) {
+            if (!date) return '—';
+            const d = String(date.getDate()).padStart(2, '0');
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const y = date.getFullYear();
+            return `${d}/${m}/${y}`;
+        }
+
+        function formatShortDateFR(date) {
+            if (!date) return '';
+            const d = String(date.getDate()).padStart(2, '0');
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            return `${d}/${m}`;
+        }
+
+        /**
+         * Calcule le numéro de semaine ISO (1 à 53) et l'année ISO associée
+         */
+        function getISOWeekInfo(date) {
+            const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+            const dayNum = d.getUTCDay() || 7;
+            d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+            return { week: weekNo, year: d.getUTCFullYear() };
+        }
+
+        /**
+         * Retourne le lundi de la semaine d'une date donnée (à 00:00:00)
+         */
+        function getMondayOfWeek(date) {
+            const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+            const day = d.getDay();
+            const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+            d.setDate(diff);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        }
+
+        function addDays(date, days) {
+            const result = new Date(date);
+            result.setDate(result.getDate() + days);
+            return result;
+        }
+
+        function getReferenceDate() {
+            const inputVal = document.getElementById('reference-date').value;
+            if (inputVal) {
+                const [y, m, d] = inputVal.split('-').map(Number);
+                return new Date(y, m - 1, d, 0, 0, 0, 0);
+            }
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            return now;
+        }
+
+        /**
+         * Détermine le niveau d'urgence d'un chat par rapport à la date de référence :
+         * - 'done'     : RDV déjà pris / action validée
+         * - 'urgent'   : Rouge -> La 1ère date ("Entre le...") est passée ou atteinte (<= aujourd'hui)
+         * - 'soon'     : Jaune/Ambre -> La 1ère date est dans les 7 prochains jours (cette semaine)
+         * - 'upcoming' : Vert -> Plus de 7 jours devant nous
+         */
+        function evaluateCatUrgency(cat) {
+            const parsed = parseRecallDates(cat.recallText);
+            const refDate = getReferenceDate();
+
+            if (cat.done) {
+                return { status: 'done', label: 'RDV pris / Fait', parsed, diffDays: null };
+            }
+
+            if (!parsed.startDate) {
+                return { status: 'soon', label: 'Date à vérifier', parsed, diffDays: 0 };
+            }
+
+            const diffMs = parsed.startDate.getTime() - refDate.getTime();
+            const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+            if (diffDays <= 0) {
+                const retardTxt = diffDays === 0 ? "Aujourd'hui !" : `Débuté il y a ${Math.abs(diffDays)} j`;
+                return { status: 'urgent', label: retardTxt, parsed, diffDays };
+            } else if (diffDays <= 6) {
+                const dansTxt = diffDays === 1 ? "Demain" : `Dans ${diffDays} jours`;
+                return { status: 'soon', label: dansTxt, parsed, diffDays };
+            } else {
+                return { status: 'upcoming', label: `Dans ${diffDays} jours`, parsed, diffDays };
+            }
+        }
+
+        // ============================================================================
+        // 3. GESTION DU STOCKAGE & INITIALISATION
+        // ============================================================================
+
+        function loadData() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        catsData = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error("Erreur lecture localStorage:", e);
+            }
+            catsData = JSON.parse(JSON.stringify(DEFAULT_CATS));
+            saveData();
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(catsData));
+            } catch (e) {
+                console.error("Erreur sauvegarde localStorage:", e);
+            }
+        }
+
+        function resetDemoData() {
+            catsData = JSON.parse(JSON.stringify(DEFAULT_CATS));
+            saveData();
+            jumpToDataWeeks();
+            renderApp();
+            showToast("Données de démonstration restaurées (9 chats).", "info");
+        }
+
+        function resetToToday() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            document.getElementById('reference-date').value = `${yyyy}-${mm}-${dd}`;
+            renderApp();
+            showToast("Date de référence calée sur aujourd'hui.", "info");
+        }
+
+        // ============================================================================
+        // 4. RENDU GLOBAL, STATISTIQUES & ALERTES
+        // ============================================================================
+
+        function renderApp() {
+            updateStatsAndNotifications();
+            if (currentView === 'calendar') {
+                renderCalendar();
+            } else {
+                renderTable();
+            }
+            lucide.createIcons();
+        }
+
+        function getFilteredCats() {
+            const query = document.getElementById('search-input').value.trim().toLowerCase();
+            const statusFilter = document.getElementById('status-filter').value;
+
+            return catsData.filter(cat => {
+                const matchesQuery = !query ||
+                    cat.name.toLowerCase().includes(query) ||
+                    cat.vet.toLowerCase().includes(query) ||
+                    cat.lastVax.toLowerCase().includes(query) ||
+                    cat.recallText.toLowerCase().includes(query);
+
+                if (!matchesQuery) return false;
+
+                const evalInfo = evaluateCatUrgency(cat);
+                if (statusFilter === 'all') return true;
+                if (statusFilter === 'todo') return !cat.done;
+                if (statusFilter === 'urgent') return evalInfo.status === 'urgent';
+                if (statusFilter === 'soon') return evalInfo.status === 'soon';
+                if (statusFilter === 'upcoming') return evalInfo.status === 'upcoming';
+                if (statusFilter === 'done') return cat.done;
+                return true;
+            });
+        }
+
+        function updateStatsAndNotifications() {
+            let urgentList = [];
+            let soonList = [];
+            let upcomingCount = 0;
+            let doneCount = 0;
+
+            catsData.forEach(cat => {
+                const info = evaluateCatUrgency(cat);
+                if (info.status === 'done') {
+                    doneCount++;
+                } else if (info.status === 'urgent') {
+                    urgentList.push({ cat, info });
+                } else if (info.status === 'soon') {
+                    soonList.push({ cat, info });
+                } else {
+                    upcomingCount++;
+                }
+            });
+
+            // Mise à jour compteurs KPI
+            document.getElementById('stat-total').textContent = catsData.length;
+            document.getElementById('stat-urgent').textContent = urgentList.length;
+            document.getElementById('stat-soon').textContent = soonList.length;
+            document.getElementById('stat-ok').textContent = upcomingCount + doneCount;
+            document.getElementById('stat-done-sub').textContent = `${doneCount} RDV déjà validé${doneCount > 1 ? 's' : ''}`;
+
+            // Actions nécessitant une alerte (Urgents + Imminents cette semaine)
+            const actionItems = [...urgentList, ...soonList];
+            const badge = document.getElementById('notif-badge');
+            const banner = document.getElementById('urgent-banner');
+
+            if (actionItems.length > 0) {
+                badge.textContent = actionItems.length;
+                badge.classList.remove('hidden');
+                banner.classList.remove('hidden');
+                document.getElementById('banner-count').textContent = actionItems.length;
+
+                const namesPreview = actionItems.slice(0, 4).map(i => i.cat.name).join(', ');
+                const extra = actionItems.length > 4 ? ` et ${actionItems.length - 4} autre(s)` : '';
+                document.getElementById('urgent-banner-title').textContent =
+                    `${actionItems.length} action${actionItems.length > 1 ? 's' : ''} de vaccination à prévoir !`;
+                document.getElementById('urgent-banner-desc').textContent =
+                    `Chats concernés : ${namesPreview}${extra}. Cliquez pour planifier les rendez-vous vétérinaires.`;
+            } else {
+                badge.classList.add('hidden');
+                banner.classList.add('hidden');
+            }
+
+            // Remplissage du tiroir de notifications
+            renderNotificationDrawer(urgentList, soonList);
+        }
+
+        function renderNotificationDrawer(urgentList, soonList) {
+            const listEl = document.getElementById('notif-list');
+            const allActions = [
+                ...urgentList.map(x => ({ ...x, priority: 'urgent' })),
+                ...soonList.map(x => ({ ...x, priority: 'soon' }))
+            ];
+
+            if (allActions.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-12 px-4">
+                        <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="check-check" class="w-7 h-7"></i>
+                        </div>
+                        <p class="font-bold text-slate-800">Tout est à jour !</p>
+                        <p class="text-xs text-slate-500 mt-1">Aucun rappel urgent ou imminent non traité pour la date sélectionnée.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = allActions.map(({ cat, info, priority }) => {
+                const isRed = priority === 'urgent';
+                const badgeClass = isRed ? 'bg-red-100 text-red-700 border-red-200' : 'bg-amber-100 text-amber-800 border-amber-200';
+                const borderClass = isRed ? 'border-l-4 border-l-red-500' : 'border-l-4 border-l-amber-400';
+
+                return `
+                    <div class="bg-white border border-slate-200 ${borderClass} rounded-2xl p-3.5 shadow-xs space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="font-display font-extrabold text-slate-900 text-sm">${escapeHTML(cat.name)}</span>
+                                <span class="ml-2 inline-block px-2 py-0.5 text-[11px] font-bold rounded-full border ${badgeClass}">
+                                    ${escapeHTML(info.label)}
+                                </span>
+                            </div>
+                            <button onclick="toggleCatDone('${cat.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition cursor-pointer flex items-center gap-1">
+                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                <span>RDV pris</span>
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-600">
+                            <span class="font-semibold text-slate-800">Prévu :</span> ${escapeHTML(cat.recallText)}
+                        </p>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                            <span class="truncate max-w-[220px]" title="${escapeHTML(cat.vet)}">🏥 ${escapeHTML(cat.vet)}</span>
+                            <span>${escapeHTML(cat.lastVax)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ============================================================================
+        // 5. PLANNING CALENDAIRE PAR SEMAINES (ISO)
+        // ============================================================================
+
+        function jumpToDataWeeks() {
+            const dates = catsData
+                .map(c => parseRecallDates(c.recallText).startDate)
+                .filter(Boolean)
+                .sort((a, b) => a - b);
+
+            if (dates.length > 0) {
+                calendarStartMonday = getMondayOfWeek(dates[0]);
+            } else {
+                calendarStartMonday = getMondayOfWeek(getReferenceDate());
+            }
+            renderCalendar();
+        }
+
+        function shiftWeekWindow(direction) {
+            if (!calendarStartMonday) jumpToDataWeeks();
+            calendarStartMonday = addDays(calendarStartMonday, direction * 7);
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            if (!calendarStartMonday) jumpToDataWeeks();
+
+            const filteredCats = getFilteredCats();
+            const weeksSelect = document.getElementById('weeks-count-select').value;
+            const refMonday = getMondayOfWeek(getReferenceDate());
+
+            // Associer chaque chat au lundi de la semaine de sa 1ère date ("Entre le JJ/MM/AAAA")
+            const catsByWeekKey = new Map();
+            const unscheduledCats = [];
+
+            filteredCats.forEach(cat => {
+                const parsed = parseRecallDates(cat.recallText);
+                if (parsed.startDate) {
+                    const mon = getMondayOfWeek(parsed.startDate);
+                    const key = mon.toISOString().slice(0, 10);
+                    if (!catsByWeekKey.has(key)) catsByWeekKey.set(key, []);
+                    catsByWeekKey.get(key).push(cat);
+                } else {
+                    unscheduledCats.push(cat);
+                }
+            });
+
+            // Déterminer la liste des lundis à afficher
+            let mondaysToShow = [];
+            if (weeksSelect === 'all') {
+                const allKeys = Array.from(catsByWeekKey.keys()).sort();
+                if (allKeys.length === 0) {
+                    mondaysToShow = [calendarStartMonday];
+                } else {
+                    const first = new Date(allKeys[0] + 'T00:00:00');
+                    const last = new Date(allKeys[allKeys.length - 1] + 'T00:00:00');
+                    let curr = new Date(first);
+                    while (curr <= last) {
+                        mondaysToShow.push(new Date(curr));
+                        curr = addDays(curr, 7);
+                    }
+                }
+            } else {
+                const count = parseInt(weeksSelect, 10) || 4;
+                for (let i = 0; i < count; i++) {
+                    mondaysToShow.push(addDays(calendarStartMonday, i * 7));
+                }
+            }
+
+            // Titre de la période affichée
+            const firstMon = mondaysToShow[0];
+            const lastSun = addDays(mondaysToShow[mondaysToShow.length - 1], 6);
+            const firstIso = getISOWeekInfo(firstMon);
+            const lastIso = getISOWeekInfo(lastSun);
+            const monthName = firstMon.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+            const capitalizedMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+            document.getElementById('calendar-range-title').textContent =
+                `${capitalizedMonth} — Semaine ${firstIso.week} à Semaine ${lastIso.week}`;
+
+            // Vérifier s'il y a des chats en dehors de la fenêtre affichée
+            const displayedKeys = new Set(mondaysToShow.map(m => m.toISOString().slice(0, 10)));
+            let hiddenCatsCount = 0;
+            catsByWeekKey.forEach((list, key) => {
+                if (!displayedKeys.has(key)) hiddenCatsCount += list.length;
+            });
+
+            const outNotice = document.getElementById('out-of-range-notice');
+            if (hiddenCatsCount > 0) {
+                outNotice.classList.remove('hidden');
+                document.getElementById('out-of-range-text').textContent =
+                    `${hiddenCatsCount} autre${hiddenCatsCount > 1 ? 's' : ''} chat${hiddenCatsCount > 1 ? 's' : ''} ont un rappel prévu sur d'autres semaines en dehors de cette vue.`;
+            } else {
+                outNotice.classList.add('hidden');
+            }
+
+            // Génération des colonnes de semaines
+            const grid = document.getElementById('weeks-grid');
+            grid.innerHTML = mondaysToShow.map(monday => {
+                const sunday = addDays(monday, 6);
+                const iso = getISOWeekInfo(monday);
+                const key = monday.toISOString().slice(0, 10);
+                const weekCats = catsByWeekKey.get(key) || [];
+                const isCurrentWeek = monday.getTime() === refMonday.getTime();
+
+                // Trier les chats de la semaine par date précise puis par nom
+                weekCats.sort((a, b) => {
+                    const da = parseRecallDates(a.recallText).startDate;
+                    const db = parseRecallDates(b.recallText).startDate;
+                    return (da - db) || a.name.localeCompare(b.name);
+                });
+
+                const headerBg = isCurrentWeek
+                    ? 'bg-gradient-to-r from-brand-600 to-teal-700 text-white'
+                    : 'bg-slate-100 text-slate-800 border-b border-slate-200';
+
+                const cardsHTML = weekCats.length > 0
+                    ? weekCats.map(cat => renderWeekCatCard(cat)).join('')
+                    : `<div class="py-10 px-3 text-center border-2 border-dashed border-slate-200/80 rounded-xl my-1">
+                           <p class="text-xs text-slate-400 font-medium">Aucun rappel prévu cette semaine</p>
+                       </div>`;
+
+                return `
+                    <div class="bg-white rounded-2xl border ${isCurrentWeek ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200/90'} shadow-sm flex flex-col overflow-hidden">
+                        <!-- En-tête de la semaine -->
+                        <div class="px-4 py-3 ${headerBg}">
+                            <div class="flex items-center justify-between">
+                                <span class="font-display font-extrabold text-sm sm:text-base">
+                                    Semaine ${iso.week}
+                                </span>
+                                <span class="text-xs font-bold px-2 py-0.5 rounded-full ${isCurrentWeek ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200'}">
+                                    ${weekCats.length} chat${weekCats.length > 1 ? 's' : ''}
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between mt-1">
+                                <p class="text-xs ${isCurrentWeek ? 'text-teal-100' : 'text-slate-500'} font-medium">
+                                    Du ${formatShortDateFR(monday)} au ${formatDateFR(sunday)}
+                                </p>
+                                ${isCurrentWeek ? '<span class="text-[10px] uppercase tracking-wider font-extrabold bg-amber-400 text-slate-950 px-2 py-0.5 rounded-md">Semaine en cours</span>' : ''}
+                            </div>
+                        </div>
+
+                        <!-- Liste des cartes chats de cette semaine -->
+                        <div class="p-3 space-y-2.5 flex-1 bg-slate-50/50">
+                            ${cardsHTML}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderWeekCatCard(cat) {
+            const info = evaluateCatUrgency(cat);
+            const firstDateStr = info.parsed.startStr || 'Date inconnue';
+
+            let theme = {
+                cardBg: 'bg-white border-slate-200',
+                stripe: 'bg-emerald-500',
+                badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                datePill: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            };
+
+            if (info.status === 'done') {
+                theme = {
+                    cardBg: 'bg-slate-50/90 border-slate-200 opacity-75',
+                    stripe: 'bg-slate-400',
+                    badge: 'bg-slate-200 text-slate-700 border-slate-300',
+                    datePill: 'bg-slate-100 text-slate-600 border-slate-200'
+                };
+            } else if (info.status === 'urgent') {
+                theme = {
+                    cardBg: 'bg-red-50/40 border-red-200',
+                    stripe: 'bg-red-500',
+                    badge: 'bg-red-100 text-red-700 border-red-200',
+                    datePill: 'bg-red-500 text-white border-red-600'
+                };
+            } else if (info.status === 'soon') {
+                theme = {
+                    cardBg: 'bg-amber-50/40 border-amber-200',
+                    stripe: 'bg-amber-400',
+                    badge: 'bg-amber-100 text-amber-800 border-amber-200',
+                    datePill: 'bg-amber-300 text-slate-900 border-amber-400'
+                };
+            }
+
+            return `
+                <div class="relative rounded-xl border ${theme.cardBg} p-3 shadow-2xs hover:shadow-md transition group overflow-hidden">
+                    <div class="absolute left-0 top-0 bottom-0 w-1.5 ${theme.stripe}"></div>
+                    
+                    <div class="pl-2 space-y-2">
+                        <!-- Ligne 1 : Nom + Date clé -->
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h4 class="font-display font-extrabold text-sm text-slate-900 ${cat.done ? 'line-through text-slate-500' : ''}">
+                                    ${escapeHTML(cat.name)}
+                                </h4>
+                                <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-md border ${theme.badge}">
+                                    ${escapeHTML(info.label)}
+                                </span>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <span class="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-1 rounded-lg border ${theme.datePill}" title="1ère date après 'Entre le'">
+                                    <i data-lucide="calendar" class="w-3 h-3"></i>
+                                    ${firstDateStr}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Ligne 2 : Détails vaccin & vétérinaire -->
+                        <div class="text-xs text-slate-600 space-y-1">
+                            <p class="font-medium text-slate-700 flex items-center gap-1.5">
+                                <i data-lucide="syringe" class="w-3.5 h-3.5 text-brand-600 shrink-0"></i>
+                                <span class="truncate" title="${escapeHTML(cat.lastVax)}">${escapeHTML(cat.lastVax)}</span>
+                            </p>
+                            <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                                <i data-lucide="stethoscope" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                                <span class="truncate" title="${escapeHTML(cat.vet)}">${escapeHTML(cat.vet)}</span>
+                            </p>
+                            <p class="text-[11px] text-slate-400 italic">
+                                ${escapeHTML(cat.recallText)}
+                            </p>
+                        </div>
+
+                        <!-- Ligne 3 : Case à cocher Action & Bouton Éditer -->
+                        <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between">
+                            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                                <input type="checkbox" ${cat.done ? 'checked' : ''} onchange="toggleCatDone('${cat.id}')" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 cursor-pointer">
+                                <span class="text-xs font-semibold ${cat.done ? 'text-emerald-700' : 'text-slate-700'}">
+                                    ${cat.done ? 'RDV pris / Fait' : 'Marquer RDV pris'}
+                                </span>
+                            </label>
+                            <div class="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                                <button onclick="openCatModal('${cat.id}')" class="p-1 text-slate-400 hover:text-brand-600 rounded-lg cursor-pointer" title="Modifier">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button onclick="deleteCat('${cat.id}')" class="p-1 text-slate-400 hover:text-red-600 rounded-lg cursor-pointer" title="Supprimer">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ============================================================================
+        // 6. RENDU DE LA VUE TABLEAU COMPLET
+        // ============================================================================
+
+        function renderTable() {
+            const filtered = getFilteredCats();
+            const tbody = document.getElementById('cats-table-body');
+            const emptyState = document.getElementById('empty-table-state');
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            tbody.innerHTML = filtered.map(cat => {
+                const info = evaluateCatUrgency(cat);
+                const firstDate = info.parsed.startDate;
+                const iso = firstDate ? getISOWeekInfo(firstDate) : null;
+
+                // Couleur de cellule fidèle à la capture Excel (Rouge / Jaune / Vert)
+                let recallCellStyle = 'bg-emerald-400/90 text-slate-950 font-semibold';
+                if (cat.done) {
+                    recallCellStyle = 'bg-slate-200 text-slate-600 line-through';
+                } else if (info.status === 'urgent') {
+                    recallCellStyle = 'bg-red-500 text-white font-bold';
+                } else if (info.status === 'soon') {
+                    recallCellStyle = 'bg-yellow-300 text-slate-950 font-bold';
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50 transition ${cat.done ? 'bg-slate-50/70' : ''}">
+                        <td class="py-3 px-4">
+                            <input type="checkbox" ${cat.done ? 'checked' : ''} onchange="toggleCatDone('${cat.id}')" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 cursor-pointer" title="Marquer comme traité">
+                        </td>
+                        <td class="py-3 px-4 font-display font-extrabold text-blue-700 underline decoration-blue-400/60">
+                            ${escapeHTML(cat.name)}
+                        </td>
+                        <td class="py-3 px-4 text-slate-700 font-medium">
+                            ${escapeHTML(cat.lastVax)}
+                        </td>
+                        <td class="py-3 px-4 text-slate-700">
+                            ${escapeHTML(cat.vet)}
+                        </td>
+                        <td class="py-3 px-4 ${recallCellStyle} text-center">
+                            ${escapeHTML(cat.recallText)}
+                        </td>
+                        <td class="py-3 px-4">
+                            ${firstDate ? `
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-slate-800">${formatDateFR(firstDate)}</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200 text-xs font-bold">
+                                        Sem. ${iso.week}
+                                    </span>
+                                </div>
+                            ` : '<span class="text-xs text-slate-400">Non détectée</span>'}
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <button onclick="openCatModal('${cat.id}')" class="p-1.5 text-slate-500 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition cursor-pointer" title="Modifier">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteCat('${cat.id}')" class="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer" title="Supprimer">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ============================================================================
+        // 7. IMPORT & EXPORT EXCEL (SheetJS + Presse-papier)
+        // ============================================================================
+
+        function handleExcelFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: false, defval: '' });
+                    processImportedRows(rows);
+                    closeImportModal();
+                } catch (err) {
+                    console.error(err);
+                    showToast("Erreur lors de la lecture du fichier Excel. Vérifiez le format.", "error");
+                }
+                event.target.value = '';
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function handlePastedText() {
+            const text = document.getElementById('paste-excel-area').value.trim();
+            if (!text) {
+                showToast("Veuillez coller des lignes avant d'importer.", "warning");
+                return;
+            }
+            const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+            const rows = lines.map(line => line.includes('\t') ? line.split('\t') : line.split(';'));
+            processImportedRows(rows);
+            document.getElementById('paste-excel-area').value = '';
+            closeImportModal();
+        }
+
+        function processImportedRows(rows) {
+            if (!rows || rows.length === 0) {
+                showToast("Le fichier semble vide.", "warning");
+                return;
+            }
+
+            // Détection intelligente des colonnes via l'en-tête
+            let headerIdx = -1;
+            let colMap = { name: 0, lastVax: 1, vet: 2, recallText: 3 };
+
+            for (let i = 0; i < Math.min(rows.length, 5); i++) {
+                const rowLower = rows[i].map(c => String(c || '').toLowerCase().trim());
+                const nameCol = rowLower.findIndex(c => c === 'nom' || c.includes('chat') || c.includes('animal'));
+                const recallCol = rowLower.findIndex(c => c.includes('rappel') || c.includes('prévoir') || c.includes('prevoir'));
+                if (nameCol !== -1 || recallCol !== -1) {
+                    headerIdx = i;
+                    if (nameCol !== -1) colMap.name = nameCol;
+                    const lastCol = rowLower.findIndex(c => c.includes('derni') || c.includes('vaccin'));
+                    if (lastCol !== -1) colMap.lastVax = lastCol;
+                    const vetCol = rowLower.findIndex(c => c.includes('vét') || c.includes('vet'));
+                    if (vetCol !== -1) colMap.vet = vetCol;
+                    if (recallCol !== -1) colMap.recallText = recallCol;
+                    break;
+                }
+            }
+
+            const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
+            const importedCats = [];
+
+            for (let i = startRow; i < rows.length; i++) {
+                const r = rows[i];
+                const name = String(r[colMap.name] || '').trim();
+                const lastVax = String(r[colMap.lastVax] || '').trim();
+                const vet = String(r[colMap.vet] || '').trim();
+                const recallText = String(r[colMap.recallText] || '').trim();
+
+                if (!name && !recallText) continue;
+
+                importedCats.push({
+                    id: 'cat-' + Date.now() + '-' + i,
+                    name: name || 'SANS NOM',
+                    lastVax: lastVax || 'Non précisé',
+                    vet: vet || 'Non précisé',
+                    recallText: recallText || '',
+                    done: false
+                });
+            }
+
+            if (importedCats.length === 0) {
+                showToast("Aucune ligne valide détectée dans le tableau.", "warning");
+                return;
+            }
+
+            const replace = document.getElementById('replace-existing-check').checked;
+            if (replace) {
+                catsData = importedCats;
+            } else {
+                catsData = [...catsData, ...importedCats];
+            }
+
+            saveData();
+            jumpToDataWeeks();
+            renderApp();
+
+            // Vérifier immédiatement si des actions sont requises après l'import
+            const urgentCount = catsData.filter(c => ['urgent', 'soon'].includes(evaluateCatUrgency(c).status)).length;
+            showToast(`${importedCats.length} chat(s) importé(s) avec succès !`, "success");
+
+            if (urgentCount > 0) {
+                setTimeout(() => {
+                    showToast(`Alerte : ${urgentCount} chat(s) nécessitent une prise de rendez-vous !`, "urgent");
+                    triggerBrowserNotification(false);
+                }, 600);
+            }
+        }
+
+        function exportToExcel() {
+            const exportRows = catsData.map(c => {
+                const info = evaluateCatUrgency(c);
+                const iso = info.parsed.startDate ? getISOWeekInfo(info.parsed.startDate) : null;
+                return {
+                    'Nom': c.name,
+                    'Dernière vaccination': c.lastVax,
+                    'Vétérinaire': c.vet,
+                    'Rappel à prévoir': c.recallText,
+                    'Première date extraite': info.parsed.startStr || '',
+                    'Semaine': iso ? `Semaine ${iso.week}` : '',
+                    'Statut': c.done ? 'RDV pris / Fait' : info.label
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(exportRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Suivi Vaccinations");
+            XLSX.writeFile(wb, `Suivi_Vaccinations_Chats_${new Date().toISOString().slice(0, 10)}.xlsx`);
+            showToast("Fichier Excel exporté avec succès.", "success");
+        }
+
+        function downloadTemplateExcel() {
+            const templateRows = DEFAULT_CATS.map(c => ({
+                'Nom': c.name,
+                'Dernière vaccination': c.lastVax,
+                'Vétérinaire': c.vet,
+                'Rappel à prévoir': c.recallText
+            }));
+            const ws = XLSX.utils.json_to_sheet(templateRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Modèle Vaccins");
+            XLSX.writeFile(wb, "Modele_Suivi_Vaccinations_Association.xlsx");
+        }
+
+        // ============================================================================
+        // 8. ACTIONS CRUD & INTERACTIONS UI
+        // ============================================================================
+
+        function toggleCatDone(id) {
+            const cat = catsData.find(c => c.id === id);
+            if (!cat) return;
+            cat.done = !cat.done;
+            saveData();
+            renderApp();
+            if (cat.done) {
+                showToast(`Rendez-vous validé pour ${cat.name} !`, "success");
+            }
+        }
+
+        function deleteCat(id) {
+            const cat = catsData.find(c => c.id === id);
+            if (!cat) return;
+            catsData = catsData.filter(c => c.id !== id);
+            saveData();
+            renderApp();
+            showToast(`${cat.name} a été retiré de la liste.`, "info");
+        }
+
+        function openCatModal(id = null) {
+            const modal = document.getElementById('cat-modal');
+            const title = document.getElementById('cat-modal-title');
+            document.getElementById('cat-form').reset();
+
+            if (id) {
+                const cat = catsData.find(c => c.id === id);
+                if (cat) {
+                    title.textContent = `Modifier ${cat.name}`;
+                    document.getElementById('cat-id').value = cat.id;
+                    document.getElementById('cat-name').value = cat.name;
+                    document.getElementById('cat-last-vax').value = cat.lastVax;
+                    document.getElementById('cat-vet').value = cat.vet;
+                    document.getElementById('cat-recall-text').value = cat.recallText;
+                }
+            } else {
+                title.textContent = "Ajouter un chat";
+                document.getElementById('cat-id').value = '';
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeCatModal() {
+            document.getElementById('cat-modal').classList.add('hidden');
+        }
+
+        function saveCatForm(event) {
+            event.preventDefault();
+            const id = document.getElementById('cat-id').value;
+            const name = document.getElementById('cat-name').value.trim().toUpperCase();
+            const lastVax = document.getElementById('cat-last-vax').value.trim();
+            const vet = document.getElementById('cat-vet').value.trim().toUpperCase();
+            const recallText = document.getElementById('cat-recall-text').value.trim();
+
+            if (id) {
+                const cat = catsData.find(c => c.id === id);
+                if (cat) {
+                    cat.name = name;
+                    cat.lastVax = lastVax;
+                    cat.vet = vet;
+                    cat.recallText = recallText;
+                }
+                showToast(`Fiche de ${name} mise à jour.`, "success");
+            } else {
+                catsData.push({
+                    id: 'cat-' + Date.now(),
+                    name,
+                    lastVax,
+                    vet,
+                    recallText,
+                    done: false
+                });
+                showToast(`${name} ajouté au planning !`, "success");
+            }
+
+            saveData();
+            closeCatModal();
+            renderApp();
+        }
+
+        function switchView(view) {
+            currentView = view;
+            const tabCal = document.getElementById('tab-calendar');
+            const tabTab = document.getElementById('tab-table');
+            const viewCal = document.getElementById('view-calendar');
+            const viewTab = document.getElementById('view-table');
+
+            if (view === 'calendar') {
+                tabCal.className = "inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition bg-white text-brand-700 shadow-sm cursor-pointer";
+                tabTab.className = "inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
+                viewCal.classList.remove('hidden');
+                viewTab.classList.add('hidden');
+            } else {
+                tabTab.className = "inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition bg-white text-brand-700 shadow-sm cursor-pointer";
+                tabCal.className = "inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
+                viewTab.classList.remove('hidden');
+                viewCal.classList.add('hidden');
+            }
+            renderApp();
+        }
+
+        function setFilterStatus(status) {
+            document.getElementById('status-filter').value = status;
+            renderApp();
+        }
+
+        function toggleNotifDrawer() {
+            const drawer = document.getElementById('notif-drawer');
+            const backdrop = document.getElementById('notif-drawer-backdrop');
+            const isClosed = drawer.classList.contains('translate-x-full');
+
+            if (isClosed) {
+                drawer.classList.remove('translate-x-full');
+                backdrop.classList.remove('hidden');
+            } else {
+                drawer.classList.add('translate-x-full');
+                backdrop.classList.add('hidden');
+            }
+        }
+
+        function openImportModal() {
+            document.getElementById('import-modal').classList.remove('hidden');
+        }
+
+        function closeImportModal() {
+            document.getElementById('import-modal').classList.add('hidden');
+        }
+
+        // ============================================================================
+        // 9. SYSTÈME DE NOTIFICATIONS TOAST & API NOTIFICATION NAVIGATEUR
+        // ============================================================================
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const styles = {
+                info: 'bg-slate-800 text-white border-slate-700',
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                warning: 'bg-amber-500 text-slate-950 border-amber-400',
+                urgent: 'bg-red-600 text-white border-red-500',
+                error: 'bg-rose-700 text-white border-rose-600'
+            };
+
+            const icons = {
+                info: 'info',
+                success: 'check-circle-2',
+                warning: 'alert-circle',
+                urgent: 'bell-ring',
+                error: 'x-circle'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl text-sm font-semibold toast-enter ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-5 h-5 shrink-0"></i>
+                <span class="flex-1 leading-snug">${escapeHTML(message)}</span>
+                <button onclick="this.parentElement.remove()" class="opacity-75 hover:opacity-100 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 5000);
+        }
+
+        function updateNotificationPermissionUI() {
+            const statusEl = document.getElementById('notif-perm-status');
+            const btn = document.getElementById('btn-enable-notif');
+            if (!('Notification' in window)) {
+                statusEl.textContent = "Non supporté par ce navigateur.";
+                btn.classList.add('hidden');
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                statusEl.textContent = "Notifications bureau activées.";
+                btn.textContent = "Activé ✓";
+                btn.className = "px-3 py-1.5 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-xl";
+            } else if (Notification.permission === 'denied') {
+                statusEl.textContent = "Bloquées dans les réglages du navigateur.";
+            }
+        }
+
+        function requestNotificationPermission() {
+            if (!('Notification' in window)) {
+                showToast("Votre navigateur ne supporte pas les notifications natives.", "warning");
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                updateNotificationPermissionUI();
+                if (permission === 'granted') {
+                    showToast("Notifications bureau activées !", "success");
+                    triggerBrowserNotification(true);
+                } else {
+                    showToast("Permission de notification refusée.", "warning");
+                }
+            });
+        }
+
+        function triggerBrowserNotification(isManualTest = false) {
+            const urgentItems = catsData.filter(c => ['urgent', 'soon'].includes(evaluateCatUrgency(c).status));
+            const count = urgentItems.length;
+            const names = urgentItems.slice(0, 4).map(c => c.name).join(', ');
+
+            const title = count > 0
+                ? `🐱 VacciChats : ${count} rappel(s) de vaccin à prévoir !`
+                : `🐱 VacciChats : Aucun rappel urgent aujourd'hui`;
+            const body = count > 0
+                ? `Action requise pour : ${names}${count > 4 ? '...' : ''}. Pensez à contacter le vétérinaire.`
+                : `Tous les rappels de vaccination sont à jour pour la date sélectionnée.`;
+
+            if (isManualTest) {
+                showToast(title + " — " + body, count > 0 ? "urgent" : "success");
+            }
+
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    new Notification(title, { body });
+                } catch (e) {
+                    console.warn("Notification native impossible dans ce contexte iframe:", e);
+                }
+            } else if (isManualTest && 'Notification' in window && Notification.permission === 'default') {
+                requestNotificationPermission();
+            }
+        }
+
+        function escapeHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // ============================================================================
+        // 10. DÉMARRAGE DE L'APPLICATION
+        // ============================================================================
+
+        window.addEventListener('DOMContentLoaded', () => {
+            // Initialiser la date de référence sur la date réelle du système
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            const dateInput = document.getElementById('reference-date');
+            dateInput.value = `${yyyy}-${mm}-${dd}`;
+            dateInput.addEventListener('change', renderApp);
+
+            // Drag & drop sur la zone d'import Excel
+            const dropZone = document.getElementById('drop-zone');
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-brand-600', 'bg-brand-100/60');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-brand-600', 'bg-brand-100/60');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-brand-600', 'bg-brand-100/60');
+                if (e.dataTransfer.files.length) {
+                    handleExcelFile({ target: { files: e.dataTransfer.files } });
+                }
+            });
+
+            loadData();
+            jumpToDataWeeks();
+            updateNotificationPermissionUI();
+            renderApp();
+
+            // Notification automatique au chargement si des actions sont requises
+            const urgentCount = catsData.filter(c => ['urgent', 'soon'].includes(evaluateCatUrgency(c).status)).length;
+            if (urgentCount > 0) {
+                setTimeout(() => {
+                    showToast(`Rappel : ${urgentCount} chat(s) ont atteint leur période de vaccination !`, "urgent");
+                }, 700);
+            }
+        });
+    </script>
+</body>
+</html>
